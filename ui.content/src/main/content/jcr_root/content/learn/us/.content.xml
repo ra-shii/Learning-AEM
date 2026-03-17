@@ -6,6 +6,6 @@
         cq:template="/conf/learn/settings/wcm/templates/page-content"
         jcr:primaryType="cq:PageContent"
         jcr:title="us"
-        sling:resourceType="learn/components/page"/>
+        sling:resourceType="learn/components/newComponent"/>
     <en/>
 </jcr:root>

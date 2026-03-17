@@ -8,7 +8,7 @@
         cq:contextHubPath="/etc/cloudsettings/default/contexthub"
         cq:contextHubSegmentsPath="/etc/segmentation/contexthub"
         cq:template="/conf/learn/settings/wcm/templates/page-content"
-        sling:resourceType="learn/components/page"
+        sling:resourceType="learn/components/newComponent"
     >
         <root
             jcr:primaryType="nt:unstructured"
