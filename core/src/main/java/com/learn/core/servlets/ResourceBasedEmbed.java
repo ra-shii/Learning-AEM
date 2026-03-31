@@ -1,86 +1,111 @@
 package com.learn.core.servlets;
 
-import com.adobe.granite.ui.clientlibs.HtmlLibraryManager;
+import com.learn.core.services.ClientlibService;
 import org.apache.sling.api.SlingHttpServletRequest;
 import org.apache.sling.api.SlingHttpServletResponse;
+import org.apache.sling.api.resource.*;
+import org.apache.sling.api.servlets.HttpConstants;
 import org.apache.sling.api.servlets.SlingSafeMethodsServlet;
+import org.apache.sling.servlets.annotations.SlingServletResourceTypes;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 import javax.servlet.Servlet;
-import java.io.*;
-import java.net.URL;
-import java.util.*;
-import java.util.regex.*;
+import java.io.IOException;
+import java.security.MessageDigest;
 
-@Component(
-        service = Servlet.class,
-        property = {
-                "sling.servlet.paths=/bin/runtime-bundle",
-                "sling.servlet.methods=GET"
-        }
+@Component(service = Servlet.class)
+@SlingServletResourceTypes(
+        resourceTypes = "learn/components/newComponent",
+        selectors = "pageSpecific",
+        extensions = {"css", "js"},
+        methods = HttpConstants.METHOD_GET
 )
-public class RuntimeBundleServlet extends SlingSafeMethodsServlet {
+public class ResourceBasedEmbed extends SlingSafeMethodsServlet {
+
     @Reference
-    private HtmlLibraryManager htmlLibraryManager;
+    private ClientlibService clientlibService;
+
     @Override
-    protected void doGet(SlingHttpServletRequest request,SlingHttpServletResponse response) throws IOException
-    {   String libsParam = request.getParameter("libs");
-        String type = request.getParameter("type");
-        if (libsParam == null || libsParam.isEmpty()) {
-            response.getWriter().write("Missing libs param");
+    protected void doGet(SlingHttpServletRequest request,
+                         SlingHttpServletResponse response) throws IOException {
+
+        String[] selectors = request.getRequestPathInfo().getSelectors();
+        String extension = request.getRequestPathInfo().getExtension();
+
+        if (selectors.length < 1 || selectors.length > 2) {
+            response.sendError(400, "Invalid selector usage");
             return;
         }
 
-        String[] categories = libsParam.split(",");
-        StringWriter tempWriter = new StringWriter();
+        Resource resource = request.getResource();
+        Resource content = "jcr:content".equals(resource.getName())
+                ? resource
+                : resource.getChild("jcr:content");
 
-        if ("css".equalsIgnoreCase(type)) {
-            htmlLibraryManager.writeCssInclude(request, tempWriter, categories);
+        if (content == null) {
+            response.sendError(404, "No jcr:content found");
+            return;
+        }
+
+        ValueMap props = content.getValueMap();
+        String[] categories = props.get("clientlibs", String[].class);
+
+        if (categories == null || categories.length == 0) {
+            response.sendError(404, "No clientlibs found");
+            return;
+        }
+
+        byte[] result;
+        if ("css".equalsIgnoreCase(extension)) {
             response.setContentType("text/css");
+            result = clientlibService.getCss(request, categories);
         } else {
-            htmlLibraryManager.writeJsInclude(request, tempWriter, categories);
             response.setContentType("application/javascript");
-        }
-        String includesHtml = tempWriter.toString();
-        // Step 2: Extract URLs from <link> / <script>
-        List<String> urls = extractUrls(includesHtml);
-        //  Merge content
-        OutputStream out = response.getOutputStream();
-
-        for (String url : urls) {
-            try {
-                InputStream is = fetchClientlibStream(request, url);
-                if (is != null) {
-                    out.write(is.readAllBytes());
-                    out.write("\n\n".getBytes());
-                    is.close();
-                }
-            } catch (Exception e) {
-            }
+            result = clientlibService.getJs(request, categories);
         }
 
-        out.flush();
+        if (result == null || result.length == 0) {
+            response.sendError(500, "Empty clientlib bundle");
+            return;
+        }
+
+        String hash = generateHash(result);
+
+        if (selectors.length == 1) {
+            String redirectUrl = resource.getPath()
+                    + ".pageSpecific." + hash + "." + extension;
+
+            response.sendRedirect(redirectUrl);
+            return;
+        }
+
+        String incomingHash = selectors[1];
+
+        if (!hash.equals(incomingHash)) {
+            String correctUrl = resource.getPath()
+                    + ".pageSpecific." + hash + "." + extension;
+
+            response.sendRedirect(correctUrl);
+            return;
+        }
+
+        response.setHeader("Cache-Control", "max-age=31536000, public");
+        response.getOutputStream().write(result);
     }
-    private List<String> extractUrls(String html) {
-        List<String> urls = new ArrayList<>();
-        Pattern pattern = Pattern.compile("(href|src)=\"([^\"]+)\"");
-        Matcher matcher = pattern.matcher(html);
 
-        while (matcher.find()) {
-            urls.add(matcher.group(2));
-        }
-        return urls;
-    }
-
-    private InputStream fetchClientlibStream(SlingHttpServletRequest request, String url) {
+    private String generateHash(byte[] content) {
         try {
-            if (url.startsWith("/")) {
-                URL fullUrl = new URL(request.getScheme(), request.getServerName(),
-                        request.getServerPort(), url);
-                return fullUrl.openStream();
+            MessageDigest md = MessageDigest.getInstance("MD5");
+            byte[] digest = md.digest(content);
+
+            StringBuilder sb = new StringBuilder();
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b));
             }
-        } catch (Exception ignored) {}
-        return null;
+            return sb.toString();
+        } catch (Exception e) {
+            return "default";
+        }
     }
 }

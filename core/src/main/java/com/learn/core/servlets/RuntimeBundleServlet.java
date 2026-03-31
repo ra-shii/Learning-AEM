@@ -31,10 +31,8 @@ public class RuntimeBundleServlet extends SlingSafeMethodsServlet {
             response.getWriter().write("Missing libs param");
             return;
         }
-
-        String[] categories = libsParam.split(",");gi
+        String[] categories = libsParam.split(",");
         StringWriter tempWriter = new StringWriter();
-
         if ("css".equalsIgnoreCase(type)) {
             htmlLibraryManager.writeCssInclude(request, tempWriter, categories);
             response.setContentType("text/css");
@@ -43,11 +41,8 @@ public class RuntimeBundleServlet extends SlingSafeMethodsServlet {
             response.setContentType("application/javascript");
         }
         String includesHtml = tempWriter.toString();
-        // Step 2: Extract URLs from <link> / <script>
         List<String> urls = extractUrls(includesHtml);
-        //  Merge content
         OutputStream out = response.getOutputStream();
-
         for (String url : urls) {
             try {
                 InputStream is = fetchClientlibStream(request, url);
@@ -59,7 +54,6 @@ public class RuntimeBundleServlet extends SlingSafeMethodsServlet {
             } catch (Exception e) {
             }
         }
-
         out.flush();
     }
     private List<String> extractUrls(String html) {
@@ -72,7 +66,6 @@ public class RuntimeBundleServlet extends SlingSafeMethodsServlet {
         }
         return urls;
     }
-
     private InputStream fetchClientlibStream(SlingHttpServletRequest request, String url) {
         try {
             if (url.startsWith("/")) {

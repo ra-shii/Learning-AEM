@@ -33,19 +33,13 @@ public class DynamicClientlibAggregator {
                 }
             }
         }
-        System.out.println("Dynamic clientlibs: " + categories);
     }
-
     public String renderIncludes() {
         try {
             StringWriter writer = new StringWriter();
-            htmlLibraryManager.writeIncludes(
-                    request,
-                    writer,
-                    categories.toArray(new String[0])
+            htmlLibraryManager.writeIncludes(request, writer,categories.toArray(new String[0])
             );
             return writer.toString();
-
         } catch (Exception e) {
             return "";
         }
@@ -56,11 +50,9 @@ public class DynamicClientlibAggregator {
         }
         return String.join(",", categories);
     }
-
     public String getCssBundleUrl() {
         return "/bin/runtime-bundle?libs=" + getLibsParam() + "&type=css";
     }
-
     public String getJsBundleUrl() {
         return "/bin/runtime-bundle?libs=" + getLibsParam() + "&type=js";
     }
