@@ -18,18 +18,18 @@ public class ClientlibServiceImpl implements ClientlibService {
     @Override
     public byte[] getCss(SlingHttpServletRequest request, String[] categories) {
         return generateBundle(request, categories, "css");
-   }
-   @Override
+    }
+    @Override
     public byte[] getJs(SlingHttpServletRequest request, String[] categories) {
         return generateBundle(request, categories, "js");
     }
     private byte[] generateBundle(SlingHttpServletRequest request, String[] categories, String type) {
-      try {
+        try {
             StringWriter tempWriter = new StringWriter();
             if ("css".equalsIgnoreCase(type)) {
                 htmlLibraryManager.writeCssInclude(request, tempWriter, categories);
             } else {
-          htmlLibraryManager.writeJsInclude(request, tempWriter, categories);
+                htmlLibraryManager.writeJsInclude(request, tempWriter, categories);
             }
 
             String includesHtml = tempWriter.toString();
@@ -49,7 +49,7 @@ public class ClientlibServiceImpl implements ClientlibService {
         }
     }
     private List<String> extractUrls(String html) {
-      List<String> urls = new ArrayList<>();
+        List<String> urls = new ArrayList<>();
         Pattern pattern = Pattern.compile("(href|src)=\"([^\"]+)\"");
         Matcher matcher = pattern.matcher(html);
         while (matcher.find()) {

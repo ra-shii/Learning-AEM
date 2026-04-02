@@ -1,85 +1,143 @@
 package com.learn.core.models;
 
-import com.learn.core.services.ClientlibService;
+import com.day.cq.wcm.api.Page;
+import com.day.cq.wcm.api.PageManager;
+import com.adobe.granite.ui.clientlibs.HtmlLibraryManager;
+
 import org.apache.sling.api.SlingHttpServletRequest;
 import org.apache.sling.api.resource.Resource;
+
 import org.apache.sling.models.annotations.*;
 import org.apache.sling.models.annotations.injectorspecific.*;
 
-import java.security.MessageDigest;
-import java.util.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-@Model(adaptables = SlingHttpServletRequest.class)
+import javax.annotation.PostConstruct;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Arrays;
+
+@Model(
+        adaptables = SlingHttpServletRequest.class,
+        defaultInjectionStrategy = DefaultInjectionStrategy.OPTIONAL
+)
 public class CLHashModel {
 
-    @OSGiService
-    private ClientlibService clientlibService;
+    private static final Logger log = LoggerFactory.getLogger(CLHashModel.class);
 
     @Self
     private SlingHttpServletRequest request;
 
-    public String getCssHash() {
+    @OSGiService
+    private HtmlLibraryManager htmlLibraryManager;
 
-        if (clientlibService == null) {
-            return "noservice";
-        }
+    @SlingObject
+    private Resource resource;
 
-        String[] categories = getCategories();
+    private String jsHash;
+    private String cssHash;
 
-        if (categories.length == 0) {
-            return "noclientlibs";
-        }
-
-        byte[] content = clientlibService.getCss(request, categories);
-
-        return generateHash(content, categories);
-    }
-
-    private String[] getCategories() {
-
-        Resource resource = request.getResource();
-
-        Resource jcrContent = "jcr:content".equals(resource.getName())
-                ? resource
-                : resource.getChild("jcr:content");
-
-        if (jcrContent != null) {
-            return jcrContent.getValueMap().get("clientlibs", new String[0]);
-        }
-
-        return new String[0];
-    }
-
-    private String generateHash(byte[] content, String[] categories) {
+    @PostConstruct
+    protected void init() {
+        log.info("==== CLHashModel INIT START ====");
 
         try {
-            MessageDigest md = MessageDigest.getInstance("MD5");
-
-            // ✅ stable ordering
-            List<String> list = Arrays.asList(categories);
-            Collections.sort(list);
-
-            for (String cat : list) {
-                md.update(cat.getBytes());
+            if (resource == null) {
+                log.error("Resource is NULL");
+                return;
             }
 
-            md.update(content);
+            PageManager pageManager = resource.getResourceResolver().adaptTo(PageManager.class);
+            if (pageManager == null) {
+                log.error("PageManager is NULL");
+                return;
+            }
 
-            byte[] digest = md.digest();
+            Page currentPage = pageManager.getContainingPage(resource);
+            log.info("Current Page: {}", currentPage != null ? currentPage.getPath() : "NULL");
 
-            return toHex(digest);
+            if (currentPage == null) return;
+
+            String[] categories = currentPage.getProperties().get("clientlibs", String[].class);
+            log.info("Clientlib Categories: {}", categories != null ? Arrays.toString(categories) : "NULL");
+
+            if (categories == null || categories.length == 0) {
+                log.warn("No clientlib categories found");
+                return;
+            }
+
+            String jsContent = getClientlibContent(categories, "js");
+            log.info("JS Content Length: {}, {}", jsContent.length(), jsContent);
+
+            this.jsHash = generateHash(jsContent);
+            log.info("Generated JS Hash: {}", jsHash);
+
+            String cssContent = getClientlibContent(categories, "css");
+            log.info("CSS Content Length: {},{}", cssContent.length(),cssContent);
+
+            this.cssHash = generateHash(cssContent);
+            log.info("Generated CSS Hash: {}", cssHash);
 
         } catch (Exception e) {
-            e.printStackTrace();
-            return "default";
+            log.error("Exception in init()", e);
         }
+
+        log.info("==== CLHashModel INIT END ====");
     }
 
-    private String toHex(byte[] bytes) {
-        StringBuilder sb = new StringBuilder();
-        for (byte b : bytes) {
-            sb.append(String.format("%02x", b));
+    private String getClientlibContent(String[] categories, String type) throws Exception {
+        log.info("Generating clientlib content for type: {}", type);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Writer writer = new OutputStreamWriter(out, StandardCharsets.UTF_8);
+
+        if ("js".equals(type)) {
+            log.info("Calling writeJsInclude()");
+            htmlLibraryManager.writeJsInclude(request, writer, categories);
+        } else if ("css".equals(type)) {
+            log.info("Calling writeCssInclude()");
+            htmlLibraryManager.writeCssInclude(request, writer, categories);
+        } else {
+            log.warn("Unknown type: {}", type);
         }
-        return sb.toString();
+
+        writer.flush();
+
+        String output = out.toString();
+        log.info("Generated HTML Output ({}): {}", type, output);
+
+        return output;
+    }
+
+    private String generateHash(String content) throws Exception {
+        log.info("Generating hash for content length: {}", content.length());
+
+        MessageDigest digest = MessageDigest.getInstance("MD5");
+
+        byte[] hashBytes = digest.digest(content.getBytes(StandardCharsets.UTF_8));
+
+        StringBuilder hex = new StringBuilder();
+        for (byte b : hashBytes) {
+            hex.append(String.format("%02x", b));
+        }
+
+        String hash = hex.toString();
+        log.info("Generated Hash: {}", hash);
+
+        return hash;
+    }
+
+    public String getJsHash() {
+        log.info("Returning JS Hash: {}", jsHash);
+        return jsHash;
+    }
+
+    public String getCssHash() {
+        log.info("Returning CSS Hash: {}", cssHash);
+        return cssHash;
     }
 }
